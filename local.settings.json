@@ -1,0 +1,21 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "FUNCTIONS_WORKER_RUNTIME": "python",
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "APPLICATIONINSIGHTS_AUTHENTICATION_STRING": "Authorization=AAD",
+    "APPLICATIONINSIGHTS_CONNECTION_STRING": "InstrumentationKey=27aedfbd-68c9-420c-b1fe-e763c20234fb;IngestionEndpoint=https://uksouth-1.in.applicationinsights.azure.com/;LiveEndpoint=https://uksouth.livediagnostics.monitor.azure.com/;ApplicationId=bc102784-beaa-4591-bf5b-143e4a9605df",
+    "AZURE_DOCINTEL_ENDPOINT": "https://di-furnley-stg.cognitiveservices.azure.com/",
+    "AZURE_OPENAI_DEPLOYMENT": "gpt-4.1",
+    "AZURE_OPENAI_ENDPOINT": "https://fh-openai-std-resource.services.ai.azure.com/openai/v1/",
+    "AzureWebJobsStorage__blobServiceUri": "https://stfurnleybriefingstg.blob.core.windows.net",
+    "AzureWebJobsStorage__credential": "managedidentity",
+    "AzureWebJobsStorage__queueServiceUri": "https://stfurnleybriefingstg.queue.core.windows.net",
+    "AzureWebJobsStorage__tableServiceUri": "https://stfurnleybriefingstg.table.core.windows.net",
+    "AZURE_DOCINTEL_API_KEY": "@Microsoft.KeyVault(SecretUri=https://kv-furnley-brief-stg.vault.azure.net/secrets/DOCINTEL-API-KEY/)",
+    "AZURE_OPENAI_API_KEY": "@Microsoft.KeyVault(SecretUri=https://kv-furnley-brief-stg.vault.azure.net/secrets/AOAI-API-KEY/)",
+    "FUNCTION_SHARED_SECRET": "local-dev-secret"
+  },
+  "ConnectionStrings": {},
+  "Host": {}
+}
