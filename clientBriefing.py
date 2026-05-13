@@ -665,17 +665,14 @@ def generate_html(
     briefing_scope = joint_deal_prompt_block(is_joint_deal)
 
     prompt = f"""
+REMEMBER TO ALWAYS USE THE FILE SEARCH TOOL
 Generate one complete, fully self-contained HTML {document_type} document.
 
 Use the uploaded client documents through file_search for factual client information.
 
 {briefing_scope}
 
-Use the following template.html as the base structure, layout, section order, styling, and visual hierarchy.
-
-<template_html>
-{template_html}
-</template_html>
+Use the template.html from the file search as the base structure, layout, section order, styling, and visual hierarchy.
 
 Template rules:
 - Preserve the template's overall HTML structure, branding, section order, CSS style approach, and visual hierarchy.
@@ -691,24 +688,26 @@ Template rules:
 - Do not include markdown fences or commentary.
 """.strip()
 
-    payload: dict[str, Any] = {
-        "model": AZURE_DEPLOYMENT,
-        "instructions": system_prompt,
-        "input": prompt,
-        "tools": [
-            {
-                "type": "file_search",
-                "vector_store_ids": [vector_store_id],
-                "max_num_results": max_num_results,
-            }
-        ],
-        "include": ["file_search_call.results"],
-    }
-
     start = time.perf_counter()
 
     try:
-        response = client.responses.create(**payload)
+        response = client.responses.create(
+            model=AZURE_DEPLOYMENT,
+            input=prompt,
+            tools=[
+                {
+                    "type": "file_search",
+                    "vector_store_ids": [vector_store_id],
+                    "max_num_results": 20,
+                }
+            ],
+            tool_choice={
+                "type": "file_search",
+            },
+            include=[
+                "file_search_call.results",
+            ],
+        )
     except Exception as error:
         log_error(
             "AOAI request failed",
