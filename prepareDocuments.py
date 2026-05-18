@@ -1096,9 +1096,6 @@ def prepare_documents(
         output_dir = Path(markdown_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
 
-        logger.info("Copying raw template.html for vector-store upload")
-        copy_template_html_to_output(output_dir)
-
         logger.info("Authenticating with Zoho")
         token = get_token()
 
@@ -1153,6 +1150,9 @@ def prepare_documents(
         temp_files_deleted = (
             primary_temp_files_deleted and second_client_temp_files_deleted
         )
+
+        logger.info("Copying raw template.html for vector-store upload")
+        copy_template_html_to_output(output_dir)
 
         logger.info("Document preparation completed")
 

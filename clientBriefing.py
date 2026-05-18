@@ -29,6 +29,9 @@ AZURE_API_KEY = os.getenv("AZURE_OPENAI_API_KEY") or os.getenv("API_KEY_PRIVATE_
 ZOHO_WORKDRIVE_BASE_URL = "https://www.zohoapis.eu/workdrive/api/v1"
 ZOHO_CRM_BASE_URL = "https://www.zohoapis.eu/crm/v8"
 
+TEMPLATE_HTML_FILENAME = "template.html"
+VECTOR_STORE_EXTENSIONS = {".md", ".html"}
+
 AttachMode = Literal["file", "link"]
 _ZOHO_TOKEN: str | None = None
 
@@ -47,10 +50,11 @@ class VectorStoreResources:
 
 def log_error(message: str, error: Exception, phase: str) -> None:
     logger.error(
-        message,
+        f"{message}: {error}",
         extra={
             "errorType": type(error).__name__,
             "phase": phase,
+            "errorMessage": str(error),
         },
     )
 
@@ -105,25 +109,34 @@ def resolve_path(path: str | Path, base: Path) -> Path:
     return resolved if resolved.is_absolute() else base / resolved
 
 
-def markdown_files(folder: str | Path) -> list[Path]:
+def vector_store_files(folder: str | Path) -> list[Path]:
+    """
+    Return files eligible for vector-store upload from the prepared output
+    directory. Includes Markdown evidence files and the raw template.html so
+    the model can retrieve the template via file_search.
+    """
     path = Path(folder)
 
     if not path.exists():
-        raise FileNotFoundError("Markdown folder does not exist")
+        raise FileNotFoundError("Prepared documents folder does not exist")
 
     if not path.is_dir():
-        raise NotADirectoryError("Markdown path is not a folder")
+        raise NotADirectoryError("Prepared documents path is not a folder")
 
-    files = sorted(item for item in path.rglob("*.md") if item.is_file())
+    files = sorted(
+        item
+        for item in path.rglob("*")
+        if item.is_file() and item.suffix.lower() in VECTOR_STORE_EXTENSIONS
+    )
 
     if not files:
-        raise ValueError("No Markdown files found")
+        raise ValueError("No Markdown or HTML files found for vector store")
 
     return files
 
 
-def markdown_file_stats(folder: str | Path) -> tuple[list[Path], int]:
-    files = markdown_files(folder)
+def vector_store_file_stats(folder: str | Path) -> tuple[list[Path], int]:
+    files = vector_store_files(folder)
     total_bytes = sum(path.stat().st_size for path in files)
     return files, total_bytes
 
@@ -439,6 +452,57 @@ def attach_url_to_deal(
     return payload
 
 
+def find_deal_attachment_by_title(
+    deal_id: str,
+    title: str,
+) -> dict[str, Any] | None:
+    url = f"{ZOHO_CRM_BASE_URL}/Deals/{deal_id}/Attachments"
+
+    def send(token: str) -> requests.Response:
+        return requests.get(
+            url,
+            headers=zoho_auth_header(token),
+            timeout=30,
+        )
+
+    token = zoho_token()
+    response = send(token)
+
+    if response.status_code == 401:
+        token = zoho_token(force_refresh=True)
+        response = send(token)
+
+    if response.status_code == 204:
+        return None
+
+    if response.status_code not in (200, 201):
+        logger.warning(
+            "CRM attachments lookup returned unexpected status; proceeding without dedup check",
+            extra={
+                "phase": "crm_attachments_lookup",
+                "statusCode": response.status_code,
+                "responseBody": response.text[:500],
+            },
+        )
+        return None
+
+    try:
+        payload = response_json_dict(response, phase="crm_attachments_lookup")
+    except RuntimeError:
+        return None
+
+    data = payload.get("data")
+
+    if not isinstance(data, list):
+        return None
+
+    for attachment in data:
+        if isinstance(attachment, dict) and attachment.get("File_Name") == title:
+            return attachment
+
+    return None
+
+
 # =========================
 # Vector store
 # =========================
@@ -454,7 +518,7 @@ def create_vector_store(
         resources = VectorStoreResources()
 
     root = Path(folder)
-    markdown_file_list = files if files is not None else markdown_files(root)
+    file_list = files if files is not None else vector_store_files(root)
 
     store_name = f"client-briefing-{uuid.uuid4().hex}"
     file_ids: list[str] = []
@@ -482,7 +546,7 @@ def create_vector_store(
             },
         )
 
-        for path in markdown_file_list:
+        for path in file_list:
             with path.open("rb") as file:
                 uploaded = client.files.create(
                     file=file,
@@ -634,66 +698,54 @@ def log_file_search_evidence(response: Any) -> None:
         )
 
 
-def joint_deal_prompt_block(is_joint_deal: bool) -> str:
-    if not is_joint_deal:
-        return """
-Briefing scope:
-- This is a single-client briefing.
-- Use the uploaded documents as evidence for the client-specific briefing.
-""".strip()
+def joint_deal_directive(is_joint_deal: bool) -> str:
+    """
+    Authoritative joint-deal directive from the caller. The orchestrator knows
+    whether a second client folder was provided, so the model must trust this
+    flag rather than re-detecting joint status from the evidence.
+    """
+    if is_joint_deal:
+        return (
+            "BRIEFING SCOPE: This is a JOINT-DEAL briefing for two clients. "
+            "The vector store contains evidence from two client folders. Files "
+            "for the second client are prefixed with 'second_client_'. Produce "
+            "one combined joint-deal briefing that distinguishes each client's "
+            "individual facts from shared or joint facts, per the system "
+            "instructions. Do NOT treat this as a single-client briefing."
+        )
 
-    return """
-Briefing scope:
-- This is a joint-deal client briefing.
-- The uploaded documents may come from two separate client folders.
-- Use evidence from both client document sets when preparing the briefing.
-- Where the documents clearly distinguish between the two clients, describe each client's circumstances separately and then summarise the joint position.
-- Where relevant and supported by evidence, include joint objectives, combined financial position, combined suitability considerations, and any conflicts or gaps between the two clients' information.
-- Do not assume that a fact from one client applies to the other client.
-- If you cannot identify which client a fact belongs to, say so clearly or write exactly: Information not available.
-""".strip()
+    return (
+        "BRIEFING SCOPE: This is a SINGLE-CLIENT briefing. The vector store "
+        "contains evidence for one client only. Do NOT invent a second client "
+        "or joint context. Do NOT treat this as a joint deal."
+    )
 
 
 def generate_html(
     vector_store_id: str,
     system_prompt: str,
-    template_html: str,
-    max_num_results: int,
-    is_joint_deal: bool = False,
+    is_joint_deal: bool,
 ) -> str:
-    document_type = "joint-deal client briefing" if is_joint_deal else "client briefing"
-    briefing_scope = joint_deal_prompt_block(is_joint_deal)
+    scope_directive = joint_deal_directive(is_joint_deal)
 
-    prompt = f"""
-REMEMBER TO ALWAYS USE THE FILE SEARCH TOOL
-Generate one complete, fully self-contained HTML {document_type} document.
-
-Use the uploaded client documents through file_search for factual client information.
-
-{briefing_scope}
-
-Use the template.html from the file search as the base structure, layout, section order, styling, and visual hierarchy.
-
-Template rules:
-- Preserve the template's overall HTML structure, branding, section order, CSS style approach, and visual hierarchy.
-- Replace placeholder or sample content with evidence-based client-specific content.
-- Keep required sections from the template even when information is missing.
-- If required information is missing, write exactly: Information not available
-- Do not include source document text unless it is necessary and safe.
-- Do not include account numbers, NI numbers, API keys, secrets, raw extracted Markdown, or internal metadata.
-- Do not invent facts, names, figures, products, dates, valuations, fees, or client details.
-- If evidence conflicts, flag the conflict in the appropriate section.
-- Output ONLY the raw HTML.
-- The output must start with <!DOCTYPE html>.
-- Do not include markdown fences or commentary.
-""".strip()
+    user_prompt = (
+        f"{scope_directive}\n\n"
+        "Generate the complete HTML client briefing document now.\n\n"
+        "Use the file_search tool to retrieve:\n"
+        "- template.html (the base layout, styling, and section order)\n"
+        "- client_info.md and client_plan.md (for the CRM/client-plan sections)\n"
+        "- the remaining evidence files (for all other briefing sections)\n\n"
+        "Follow all rules in the system instructions exactly. Return only the "
+        "raw HTML, starting with <!DOCTYPE html>."
+    )
 
     start = time.perf_counter()
 
     try:
         response = client.responses.create(
             model=AZURE_DEPLOYMENT,
-            input=prompt,
+            instructions=system_prompt,
+            input=user_prompt,
             tools=[
                 {
                     "type": "file_search",
@@ -746,13 +798,11 @@ def generate_client_briefing_html(
     workdrive_folder_id: str,
     output_path: str | Path = "AI generated client briefing (in test).html",
     system_prompt_path: str | Path = "System Prompt.txt",
-    template_path: str | Path = "template.html",
     cleanup_after_run: bool = True,
     upload_to_workdrive: bool = True,
     attach_to_deal: bool = True,
     attach_to_deal_as: AttachMode = "file",
     attachment_title: str | None = None,
-    max_num_results: int = 50,
     second_client_folder_id: str | None = None,
 ) -> dict[str, Any]:
     require_env()
@@ -760,21 +810,14 @@ def generate_client_briefing_html(
     if attach_to_deal_as not in {"file", "link"}:
         raise ValueError('attach_to_deal_as must be "file" or "link"')
 
-    if not 1 <= max_num_results <= 50:
-        raise ValueError("max_num_results must be between 1 and 50")
-
     base = Path(__file__).resolve().parent
     docs_dir = resolve_path(markdown_dir, base)
     save_path = resolve_path(output_path, base)
     prompt_path = resolve_path(system_prompt_path, base)
-    resolved_template_path = resolve_path(template_path, base)
     is_joint_deal = bool(second_client_folder_id)
 
     if not prompt_path.is_file():
         raise FileNotFoundError("System prompt not found")
-
-    if not resolved_template_path.is_file():
-        raise FileNotFoundError("HTML template not found")
 
     resources = VectorStoreResources()
     result: dict[str, Any] | None = None
@@ -784,7 +827,17 @@ def generate_client_briefing_html(
     }
 
     try:
-        files, total_bytes = markdown_file_stats(docs_dir)
+        files, total_bytes = vector_store_file_stats(docs_dir)
+
+        template_present = any(
+            path.name == TEMPLATE_HTML_FILENAME for path in files
+        )
+
+        if not template_present:
+            raise FileNotFoundError(
+                f"{TEMPLATE_HTML_FILENAME} was not found in {docs_dir}. "
+                "prepareDocuments should copy it into the prepared folder."
+            )
 
         logger.info(
             "Request received",
@@ -793,11 +846,11 @@ def generate_client_briefing_html(
                 "totalBytes": total_bytes,
                 "isJointDeal": is_joint_deal,
                 "secondClientFolderIdProvided": bool(second_client_folder_id),
+                "templatePresent": template_present,
             },
         )
 
         system_prompt = prompt_path.read_text(encoding="utf-8")
-        template_html = resolved_template_path.read_text(encoding="utf-8")
 
         vector_store_id, _ = create_vector_store(
             folder=docs_dir,
@@ -808,8 +861,6 @@ def generate_client_briefing_html(
         html = generate_html(
             vector_store_id=vector_store_id,
             system_prompt=system_prompt,
-            template_html=template_html,
-            max_num_results=max_num_results,
             is_joint_deal=is_joint_deal,
         )
 
@@ -845,7 +896,24 @@ def generate_client_briefing_html(
         if attach_to_deal:
             title = attachment_title or f"Client Briefing - Deal {deal_id}"
 
-            if attach_to_deal_as == "file":
+            existing = find_deal_attachment_by_title(deal_id, title)
+
+            if existing is not None:
+                logger.info(
+                    "CRM attachment already exists; skipping to avoid duplicates",
+                    extra={
+                        "dealId": deal_id,
+                        "attachmentTitle": title,
+                        "existingAttachmentId": existing.get("id"),
+                    },
+                )
+                crm_response = {
+                    "skipped": True,
+                    "reason": "attachment_already_exists",
+                    "existing_attachment_id": existing.get("id"),
+                    "title": title,
+                }
+            elif attach_to_deal_as == "file":
                 crm_response = attach_file_to_deal(
                     deal_id=deal_id,
                     file_path=save_path,

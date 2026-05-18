@@ -3,7 +3,6 @@ import logging
 import os
 import shutil
 import tempfile
-import threading
 import uuid
 from pathlib import Path
 from typing import Any
@@ -63,38 +62,13 @@ def make_request_id(body: dict, deal_id: str) -> str:
     return f"{deal_id}-{uuid.uuid4().hex}"
 
 
-def request_total_bytes(req: func.HttpRequest, body: dict) -> int:
-    """
-    Best-effort request byte count.
-
-    If the caller sends totalBytes / total_bytes in the JSON body, that value wins.
-    Otherwise this falls back to the HTTP Content-Length header, which is the request
-    payload size, not the total size of WorkDrive documents.
-    """
-    explicit_total_bytes = body.get("totalBytes", body.get("total_bytes"))
-
-    if explicit_total_bytes is not None:
-        return safe_int(explicit_total_bytes)
-
-    return safe_int(req.headers.get("Content-Length"))
-
-
-def request_file_count(body: dict) -> int:
-    """
-    Best-effort file count.
-
-    Exact WorkDrive source file counts should be logged inside prepare_documents(),
-    because this HTTP request only contains folder/deal identifiers.
-    """
-    return safe_int(body.get("fileCount", body.get("file_count")))
-
-
 def log_error(message: str, error: Exception, phase: str) -> None:
     logger.error(
-        message,
+        f"{message}: {error}",
         extra={
             "errorType": type(error).__name__,
             "phase": phase,
+            "errorMessage": str(error),
         },
     )
 
@@ -148,7 +122,7 @@ def run_briefing_job(body: dict) -> None:
         temp_root = temp_path
 
         markdown_dir = temp_path / "markdown"
-        html_path = temp_path / "AI generated client briefing (in test).html"
+        html_path = temp_path / "AI generated client briefing.html"
 
         logger.info(
             "Briefing job started",
@@ -172,6 +146,7 @@ def run_briefing_job(body: dict) -> None:
             output_path=html_path,
             attach_to_deal_as="file",
             cleanup_after_run=True,
+            second_client_folder_id=second_client_folder_id,
         )
 
         if isinstance(result, dict):
@@ -226,7 +201,15 @@ def run_briefing_job(body: dict) -> None:
     methods=["POST"],
     auth_level=func.AuthLevel.ANONYMOUS,
 )
-def generate_briefing(req: func.HttpRequest) -> func.HttpResponse:
+@app.queue_output(
+    arg_name="briefingqueue",
+    queue_name="briefing-jobs",
+    connection="AzureWebJobsStorage",
+)
+def generate_briefing(
+    req: func.HttpRequest,
+    briefingqueue: func.Out[str],
+) -> func.HttpResponse:
     try:
         validate_shared_secret(req)
 
@@ -250,8 +233,10 @@ def generate_briefing(req: func.HttpRequest) -> func.HttpResponse:
         logger.info(
             "Request received",
             extra={
-                "fileCount": request_file_count(body),
-                "totalBytes": request_total_bytes(req, body),
+                "dealId": body.get("deal_id"),
+                "secondClientFolderIdProvided": bool(
+                    body.get("second_client_folder_id") or body.get("secondClientFolderId")
+                ),
             },
         )
 
@@ -270,39 +255,10 @@ def generate_briefing(req: func.HttpRequest) -> func.HttpResponse:
         body["request_id"] = request_id
         body["second_client_folder_id"] = second_client_folder_id
 
-        # thread = threading.Thread(
-        #     target=run_briefing_job,
-        #     args=(body,),
-        #     name=f"client-briefing-{request_id}",
-        # )
-        # thread.start()
-        #
-        # logger.info(
-        #     "Briefing job accepted",
-        #     extra={
-        #         "requestId": request_id,
-        #         "secondClientFolderIdProvided": bool(second_client_folder_id),
-        #     },
-        # )
-        #
-        # return json_response(
-        #     {
-        #         "ok": True,
-        #         "status": "started",
-        #         "message": "Client briefing generation started. The file will be attached to the deal when complete.",
-        #         "deal_id": deal_id,
-        #         "folder_id": folder_id,
-        #         "second_client_folder_id": second_client_folder_id,
-        #         "request_id": request_id,
-        #         "deal_folder_id": deal_folder_id,
-        #     },
-        #     status_code=202,
-        # )
-
-        run_briefing_job(body)
+        briefingqueue.set(json.dumps(body, default=str))
 
         logger.info(
-            "Briefing job completed synchronously",
+            "Briefing job queued",
             extra={
                 "requestId": request_id,
                 "secondClientFolderIdProvided": bool(second_client_folder_id),
@@ -312,15 +268,15 @@ def generate_briefing(req: func.HttpRequest) -> func.HttpResponse:
         return json_response(
             {
                 "ok": True,
-                "status": "completed",
-                "message": "Client briefing generation completed.",
+                "status": "started",
+                "message": "Client briefing generation started. The file will be attached to the deal when complete.",
                 "deal_id": deal_id,
                 "folder_id": folder_id,
                 "second_client_folder_id": second_client_folder_id,
                 "request_id": request_id,
                 "deal_folder_id": deal_folder_id,
             },
-            status_code=200,
+            status_code=202,
         )
 
     except PermissionError as error:
@@ -369,3 +325,13 @@ def generate_briefing(req: func.HttpRequest) -> func.HttpResponse:
             },
             status_code=500,
         )
+
+
+@app.queue_trigger(
+    arg_name="msg",
+    queue_name="briefing-jobs",
+    connection="AzureWebJobsStorage",
+)
+def process_briefing(msg: func.QueueMessage) -> None:
+    body = json.loads(msg.get_body().decode("utf-8"))
+    run_briefing_job(body)
