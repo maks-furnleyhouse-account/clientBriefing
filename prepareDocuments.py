@@ -40,6 +40,8 @@ CRM_CLIENT_LOOKUP_FIELD = "Client_Owners"
 
 CLIENT_INFO_MD_FILENAME = "client_info.md"
 CLIENT_PLAN_MD_FILENAME = "client_plan.md"
+CLIENT_INFO_JSON_FILENAME = "client_info.json"
+CLIENT_PLAN_JSON_FILENAME = "client_plan.json"
 TEMPLATE_HTML_FILENAME = "template.html"
 
 DOCINTEL_EXTENSIONS = {
@@ -619,6 +621,10 @@ def supported_top_level_files(items: list[dict[str, Any]]) -> list[dict[str, Any
         ext = Path(name).suffix.lower()
 
         if item_type == "folder":
+            logger.warning(
+                "Subfolder found in WorkDrive folder; subfolders are not recursed into",
+                extra={"subfolderName": name, "phase": "list_folder"},
+            )
             continue
 
         if ext not in SUPPORTED_EXTENSIONS:
@@ -960,10 +966,22 @@ def write_json_markdown(
     output_path.write_text(markdown, encoding="utf-8")
 
 
+def write_json_file(
+    payload: dict[str, Any],
+    output_path: Path,
+) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(
+        json.dumps(payload, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+
 def prepare_client_crm_markdown(
     token: str,
     client_id: str,
     output_dir: Path,
+    filename_prefix: str = "",
 ) -> None:
     client_id = validate_zoho_record_id(client_id)
 
@@ -976,7 +994,11 @@ def prepare_client_crm_markdown(
     write_json_markdown(
         title="Zoho CRM Client",
         payload=client_payload,
-        output_path=output_dir / CLIENT_INFO_MD_FILENAME,
+        output_path=output_dir / f"{filename_prefix}{CLIENT_INFO_MD_FILENAME}",
+    )
+    write_json_file(
+        payload=client_payload,
+        output_path=output_dir / f"{filename_prefix}{CLIENT_INFO_JSON_FILENAME}",
     )
 
     plans_x_clients_records = list_plans_x_clients_for_client(
@@ -985,7 +1007,7 @@ def prepare_client_crm_markdown(
     )
 
     if not plans_x_clients_records:
-        plan_md_path = output_dir / CLIENT_PLAN_MD_FILENAME
+        plan_md_path = output_dir / f"{filename_prefix}{CLIENT_PLAN_MD_FILENAME}"
 
         try:
             plan_md_path.unlink(missing_ok=True)
@@ -1011,7 +1033,7 @@ def prepare_client_crm_markdown(
     plan_ids = extract_plan_ids_from_links(plans_x_clients_records)
 
     if not plan_ids:
-        plan_md_path = output_dir / CLIENT_PLAN_MD_FILENAME
+        plan_md_path = output_dir / f"{filename_prefix}{CLIENT_PLAN_MD_FILENAME}"
 
         try:
             plan_md_path.unlink(missing_ok=True)
@@ -1063,7 +1085,11 @@ def prepare_client_crm_markdown(
     write_json_markdown(
         title="Zoho CRM Client Plan",
         payload=combined_plan_payload,
-        output_path=output_dir / CLIENT_PLAN_MD_FILENAME,
+        output_path=output_dir / f"{filename_prefix}{CLIENT_PLAN_MD_FILENAME}",
+    )
+    write_json_file(
+        payload=combined_plan_payload,
+        output_path=output_dir / f"{filename_prefix}{CLIENT_PLAN_JSON_FILENAME}",
     )
 
 
@@ -1076,6 +1102,7 @@ def prepare_documents(
     client_id: str | None = None,
     markdown_dir: str | Path = OUTPUT_DIR,
     second_client_folder_id: str | None = None,
+    second_client_id: str | None = None,
 ) -> Path:
     """
     Downloads top-level files from the given Zoho WorkDrive folder,
@@ -1086,9 +1113,8 @@ def prepare_documents(
 
     Second client files are written into the same output directory with a
     second_client_ filename prefix to avoid overwriting primary client files.
-
-    Anything that uploads this returned directory into a vector store will now
-    include the raw template.html file as well.
+    When second_client_id is provided, CRM metadata for the second client is
+    also fetched and written with the same prefix.
     """
     temp_files_deleted = False
 
@@ -1114,6 +1140,20 @@ def prepare_documents(
             )
         else:
             logger.info("No client_id provided; skipping Zoho CRM client metadata")
+
+        if second_client_id:
+            logger.info(
+                "Preparing Zoho CRM metadata for second client",
+                extra={"secondClientId": second_client_id},
+            )
+            prepare_client_crm_markdown(
+                token=token,
+                client_id=second_client_id,
+                output_dir=output_dir,
+                filename_prefix="second_client_",
+            )
+        else:
+            logger.info("No second_client_id provided; skipping second client CRM metadata")
 
         logger.info("Creating Azure Document Intelligence client")
         docintel_client = get_docintel_client()

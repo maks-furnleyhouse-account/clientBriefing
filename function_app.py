@@ -98,7 +98,6 @@ def validate_shared_secret(req: func.HttpRequest) -> None:
 def run_briefing_job(body: dict) -> None:
     temp_root: Path | None = None
     temp_files_deleted = False
-    vector_store_deleted = False
 
     try:
         folder_id = get_required(body, "folder_id")
@@ -110,6 +109,16 @@ def run_briefing_job(body: dict) -> None:
             body,
             "second_client_folder_id",
             "secondClientFolderId",
+        )
+
+        second_client_id = get_optional_str(
+            body,
+            "second_client_id",
+            "secondClientId",
+        )
+
+        resume_from_stage = str(body.get("resume_from_stage") or "").lower() in (
+            "1", "true", "yes"
         )
 
         output_workdrive_folder_id = str(
@@ -129,6 +138,8 @@ def run_briefing_job(body: dict) -> None:
             extra={
                 "requestId": request_id,
                 "secondClientFolderIdProvided": bool(second_client_folder_id),
+                "secondClientIdProvided": bool(second_client_id),
+                "resumeFromStage": resume_from_stage,
             },
         )
 
@@ -137,6 +148,7 @@ def run_briefing_job(body: dict) -> None:
             client_id=client_id,
             markdown_dir=markdown_dir,
             second_client_folder_id=second_client_folder_id,
+            second_client_id=second_client_id,
         )
 
         result = generate_client_briefing_html(
@@ -147,10 +159,9 @@ def run_briefing_job(body: dict) -> None:
             attach_to_deal_as="file",
             cleanup_after_run=True,
             second_client_folder_id=second_client_folder_id,
+            request_id=request_id,
+            resume=resume_from_stage,
         )
-
-        if isinstance(result, dict):
-            vector_store_deleted = bool(result.get("vectorStoreDeleted", False))
 
         logger.info(
             "Briefing job completed",
@@ -190,7 +201,6 @@ def run_briefing_job(body: dict) -> None:
         logger.info(
             "Cleanup",
             extra={
-                "vectorStoreDeleted": vector_store_deleted,
                 "tempFilesDeleted": temp_files_deleted,
             },
         )
@@ -230,13 +240,24 @@ def generate_briefing(
                 status_code=400,
             )
 
+        second_client_folder_id = get_optional_str(
+            body,
+            "second_client_folder_id",
+            "secondClientFolderId",
+        )
+
+        second_client_id = get_optional_str(
+            body,
+            "second_client_id",
+            "secondClientId",
+        )
+
         logger.info(
             "Request received",
             extra={
                 "dealId": body.get("deal_id"),
-                "secondClientFolderIdProvided": bool(
-                    body.get("second_client_folder_id") or body.get("secondClientFolderId")
-                ),
+                "secondClientFolderIdProvided": bool(second_client_folder_id),
+                "secondClientIdProvided": bool(second_client_id),
             },
         )
 
@@ -244,16 +265,11 @@ def generate_briefing(
         deal_folder_id = get_required(body, "deal_folder_id")
         folder_id = get_required(body, "folder_id")
 
-        second_client_folder_id = get_optional_str(
-            body,
-            "second_client_folder_id",
-            "secondClientFolderId",
-        )
-
         request_id = make_request_id(body, deal_id)
 
         body["request_id"] = request_id
         body["second_client_folder_id"] = second_client_folder_id
+        body["second_client_id"] = second_client_id
 
         briefingqueue.set(json.dumps(body, default=str))
 
@@ -262,6 +278,7 @@ def generate_briefing(
             extra={
                 "requestId": request_id,
                 "secondClientFolderIdProvided": bool(second_client_folder_id),
+                "secondClientIdProvided": bool(second_client_id),
             },
         )
 
@@ -273,6 +290,7 @@ def generate_briefing(
                 "deal_id": deal_id,
                 "folder_id": folder_id,
                 "second_client_folder_id": second_client_folder_id,
+                "second_client_id": second_client_id,
                 "request_id": request_id,
                 "deal_folder_id": deal_folder_id,
             },
@@ -327,11 +345,26 @@ def generate_briefing(
         )
 
 
+MAX_DELIVERY_COUNT = 3
+
+
 @app.queue_trigger(
     arg_name="msg",
     queue_name="briefing-jobs",
     connection="AzureWebJobsStorage",
 )
 def process_briefing(msg: func.QueueMessage) -> None:
+    dequeue_count = msg.dequeue_count or 0
+    if dequeue_count > MAX_DELIVERY_COUNT:
+        logger.critical(
+            "Briefing job exceeded maximum delivery count; routing to poison queue",
+            extra={
+                "dequeueCount": dequeue_count,
+                "maxDeliveryCount": MAX_DELIVERY_COUNT,
+                "messageId": msg.id,
+            },
+        )
+        return
+
     body = json.loads(msg.get_body().decode("utf-8"))
     run_briefing_job(body)

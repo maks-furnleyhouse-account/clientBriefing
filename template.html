@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Client Briefing — Formatting Example</title>
+<title>Client Briefing — Furnley House</title>
 <style>
   :root {
     --navy: #1a2b4a;
@@ -20,6 +20,9 @@
   body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 14px; color: #2d3748; background: #edf0f4; }
 
   .page { max-width: 1060px; margin: 32px auto; background: var(--white); border-radius: 6px; box-shadow: 0 2px 12px rgba(0,0,0,.12); overflow: hidden; }
+
+  /* ── Extreme Care Warning ── */
+  .extreme-care-warning { background: var(--red); color: var(--white); padding: 14px 36px; font-size: 13px; font-weight: 700; text-align: center; letter-spacing: .4px; border-bottom: 3px solid #8b0000; }
 
   /* ── Header ── */
   .header { background: var(--navy); color: var(--white); padding: 28px 36px 22px; display: flex; justify-content: space-between; align-items: flex-start; }
@@ -122,285 +125,67 @@
 </style>
 </head>
 <body>
+<div class="extreme-care-warning">
+  ⚠️ EXTREME CARE — This document is currently in development. The content within should be used with extreme care. It is possible the contents could be wrong.
+</div>
 <div class="page">
 
   <!-- ══════════════ HEADER ══════════════ -->
   <div class="header">
     <div class="header-left">
-      <div class="subtitle">Example Firm · Client Intelligence Briefing</div>
+      <div class="subtitle">Furnley House · Client Intelligence Briefing</div>
       <h1>Client Briefing Document</h1>
     </div>
     <div class="header-right">
-      <div><strong>Date Generated:</strong> Example date</div>
+      <div><strong>Date Generated:</strong> {{ generated_date }}</div>
       <div><strong>Prepared by:</strong> Briefing System</div>
-      <div><strong>Previous Firm:</strong> Example previous adviser</div>
-      <div><strong>Review Status:</strong> <strong style="color:#6ee7b7">✓ COMPLETE</strong></div>
-    </div>
-  </div>
-
-  <!-- ══════════════ PROFILE BLOCK ══════════════ -->
-  <div class="profile">
-    <div class="profile-main">
-      <div class="names">Example Client A &amp; Example Client B</div>
-      <div class="dob">Client profile details: <span class="not-available">Removed for template version</span></div>
-      <div class="address">Contact details: <span class="not-available">Removed for template version</span></div>
-      <div class="tags-block">
-        <span class="tag tag-gold">Planning Theme</span>
-        <span class="tag tag-red">Priority Review</span>
-        <span class="tag tag-teal">Estate Planning</span>
-        <span class="tag tag-blue">Risk Profile</span>
-        <span class="tag tag-orange">Relationship Note</span>
-        <span class="tag tag-red">Action Required</span>
-      </div>
-    </div>
-    <div class="profile-status">
-      <div class="status-label">Key Metrics</div>
-      <div class="status-row"><span>Assets Under Review</span><span class="status-val not-available">Example value</span></div>
-      <div class="status-row"><span>Service Level</span><span class="status-val not-available">Example value</span></div>
-      <div class="status-row"><span>Ongoing Fee</span><span class="status-val">Example value</span></div>
-      <div class="status-row"><span>Client Tier</span><span class="status-val not-available">Example value</span></div>
-      <div class="status-row"><span>Relationship Est.</span><span class="status-val">Example value</span></div>
     </div>
   </div>
 
   <div class="body">
 
-    <!-- ══════════════ SECTION 2: CRM HARD FACTS ══════════════ -->
-    <div class="section">
-      <div class="section-title">§2 — CRM Hard Facts</div>
-      <div class="data-grid">
-        <div class="data-card">
-          <div class="dc-label">Client Name</div>
-          <div class="dc-value" style="font-size:14px">Example Client A &amp; Example Client B</div>
-          <div class="dc-sub">Example relationship type</div>
-        </div>
-        <div class="data-card">
-          <div class="dc-label">Client Details</div>
-          <div class="dc-value not-available">Removed</div>
-          <div class="dc-sub">Personal information removed</div>
-        </div>
-        <div class="data-card">
-          <div class="dc-label">Identification</div>
-          <div class="dc-value not-available" style="font-size:14px">Removed</div>
-          <div class="dc-sub">Personal identifiers removed</div>
-        </div>
-        <div class="data-card">
-          <div class="dc-label">Risk Profile</div>
-          <div class="dc-value">Example</div>
-          <div class="dc-sub">Template field</div>
-        </div>
-        <div class="data-card">
-          <div class="dc-label">Total AUM</div>
-          <div class="dc-value not-available" style="font-size:13px">Example value</div>
-          <div class="dc-sub">Use current verified source</div>
-        </div>
-        <div class="data-card">
-          <div class="dc-label">Ongoing Advisory Fee</div>
-          <div class="dc-value">Example value</div>
-          <div class="dc-sub">Template field</div>
-        </div>
-        <div class="data-card">
-          <div class="dc-label">Documents in Place</div>
-          <div class="dc-value">Example</div>
-          <div class="dc-sub">Confirm before client meeting</div>
-        </div>
-        <div class="data-card">
-          <div class="dc-label">Compliance Review</div>
-          <div class="dc-value" style="color:var(--green)">Complete</div>
-          <div class="dc-sub">Template field</div>
-        </div>
-      </div>
-    </div>
-
     <!-- ══════════════ SECTION 3: ACTIVE PLANS HIERARCHY ══════════════ -->
     <div class="section">
-      <div class="section-title">§3 — Active Plans Hierarchy</div>
-      <table>
-        <thead>
-          <tr>
-            <th>Provider</th>
-            <th>Plan / Account</th>
-            <th>Reference</th>
-            <th>Ownership</th>
-            <th>Valuation</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><strong>Example Provider</strong></td>
-            <td>Example investment account</td>
-            <td>Removed</td>
-            <td><span class="badge badge-joint">Joint</span></td>
-            <td>Example value<br><small style="color:#9ca3af">Add current verified figure here</small></td>
-          </tr>
-          <tr>
-            <td><strong>Example Provider</strong></td>
-            <td>Example tax wrapper</td>
-            <td>Removed</td>
-            <td><span class="badge badge-individual">Individual</span></td>
-            <td>Example value</td>
-          </tr>
-          <tr>
-            <td><strong>Example Provider</strong></td>
-            <td>Example pension plan</td>
-            <td>Removed</td>
-            <td><span class="badge badge-individual">Individual</span></td>
-            <td>Example value</td>
-          </tr>
-          <tr>
-            <td><strong>External Provider</strong></td>
-            <td>Example externally held account</td>
-            <td>Removed</td>
-            <td><span class="badge badge-joint">Joint</span></td>
-            <td>Example value<br><small style="color:#9ca3af">Request updated valuation if needed</small></td>
-          </tr>
-        </tbody>
-        <tfoot>
-          <tr class="tfoot-row">
-            <td colspan="4"><strong>Total AUM (Confirmed)</strong></td>
-            <td><span class="not-available" style="color:#fde68a">Example value — verify from source documents</span></td>
-          </tr>
-        </tfoot>
-      </table>
+      <div class="section-title">§3 — Active Plans &amp; Assets</div>
+{{ active_plans_and_assets }}
     </div>
 
     <!-- ══════════════ SECTION 4: FAMILY & INTERESTS ══════════════ -->
     <div class="section">
-      <div class="section-title">§4 — Background &amp; Communication Notes</div>
-      <div class="two-col">
-        <div class="info-box">
-          <h4>Household / Planning Context</h4>
-          <ul>
-            <li><strong>Client group:</strong> Example joint clients or household members</li>
-            <li><strong>Decision makers:</strong> Example note on who should be included</li>
-            <li><strong>Dependants / beneficiaries:</strong> Example field, with personal details removed</li>
-            <li><strong>Existing planning:</strong> Example summary of arrangements to review</li>
-          </ul>
-        </div>
-        <div class="info-box">
-          <h4>Communication Preferences</h4>
-          <ul>
-            <li>Use concise meeting agendas and written follow-up notes.</li>
-            <li>Confirm decisions in writing after each interaction.</li>
-            <li>Keep action owners and deadlines visible.</li>
-            <li>Record preferred contact method in CRM, not in this template version.</li>
-          </ul>
-        </div>
-      </div>
+      <div class="section-title">§4 — Family, Lifestyle &amp; Rapport Notes</div>
+{{ family_lifestyle_rapport }}
     </div>
 
     <!-- ══════════════ SECTION 5: EXECUTIVE SUMMARY & TRAJECTORY ══════════════ -->
     <div class="section">
-      <div class="section-title">§5 — Executive Summary &amp; Trajectory</div>
-      <div class="narrative">
-        <p>This section provides a concise overview of the client's position, planning objectives, recent advice history, and the key outcomes required from the next review. In this template version, all personal, financial, medical, contact, account, and family-identifying information has been removed.</p>
-        <p>Use this area to summarise the advisory trajectory in plain English. Focus on what has already been agreed, what remains outstanding, what must be confirmed before the meeting, and where the adviser should pay particular attention during the next interaction.</p>
-      </div>
+      <div class="section-title">§5 — Executive Summary &amp; Client Trajectory</div>
+{{ executive_summary }}
     </div>
 
     <!-- ══════════════ SECTION 6: CRITICAL SENSITIVITIES & FLAGS ══════════════ -->
     <div class="section">
       <div class="section-title">§6 — Critical Sensitivities &amp; Flags</div>
-
-      <div class="flag">
-        <div class="flag-icon">🚨</div>
-        <div>
-          <div class="flag-title">HIGH PRIORITY — Confirm key planning status</div>
-          <div class="flag-body">Use this alert style for any issue that must be resolved before the client meeting. Replace this text with a brief description, the source to check, the owner, and the deadline.</div>
-        </div>
-      </div>
-
-      <div class="flag flag-amber">
-        <div class="flag-icon">⚠️</div>
-        <div>
-          <div class="flag-title">ADMINISTRATION — Follow-up required</div>
-          <div class="flag-body">Use this alert style for missing paperwork, pending provider responses, outstanding compliance checks, or items that could affect the client experience.</div>
-        </div>
-      </div>
-
-      <div class="flag flag-amber">
-        <div class="flag-icon">⚠️</div>
-        <div>
-          <div class="flag-title">ADVICE CONTEXT — Competing information to reconcile</div>
-          <div class="flag-body">Use this style to identify any area where previous advice, external provider information, or client expectations need to be checked before recommendations are made.</div>
-        </div>
-      </div>
-
-      <div class="flag flag-green">
-        <div class="flag-icon">✅</div>
-        <div>
-          <div class="flag-title">GOOD ORDER — Documentation confirmed</div>
-          <div class="flag-body">Use this positive flag for items already confirmed, completed, or safely on file. Include a short note explaining what has been verified.</div>
-        </div>
-      </div>
+{{ critical_sensitivities }}
     </div>
 
     <!-- ══════════════ SECTION 7: ACTIONABLE ADVICE & OPPORTUNITIES ══════════════ -->
     <div class="section">
       <div class="section-title">§7 — Actionable Advice &amp; Opportunities</div>
-      <ul class="opp-list">
-        <li>
-          <span class="opp-num">1</span>
-          <span class="opp-text"><strong>Confirm priority item.</strong> Verify the most important outstanding planning point before the meeting and prepare a clear one-sentence answer for the client.</span>
-        </li>
-        <li>
-          <span class="opp-num">2</span>
-          <span class="opp-text"><strong>Review existing arrangements.</strong> Check current valuations, charges, asset allocation, risk profile, and whether the structure still matches the stated objective.</span>
-        </li>
-        <li>
-          <span class="opp-num">3</span>
-          <span class="opp-text"><strong>Update planning documents.</strong> Confirm whether key documents are current, signed, witnessed, stored correctly, and reflected in the CRM.</span>
-        </li>
-        <li>
-          <span class="opp-num">4</span>
-          <span class="opp-text"><strong>Clarify family or beneficiary planning.</strong> Record who should be involved in future conversations without including personal information in this template.</span>
-        </li>
-        <li>
-          <span class="opp-num">5</span>
-          <span class="opp-text"><strong>Agree next review cadence.</strong> Set the timing of the next contact, written summary, and any provider follow-ups.</span>
-        </li>
-      </ul>
+{{ actionable_advice }}
     </div>
 
-    <!-- ══════════════ SECTION 8: AI THOUGHTS & SUGGESTED AGENDA ══════════════ -->
+    <!-- ══════════════ SECTION 8: SUGGESTED AGENDA ══════════════ -->
     <div class="section">
-      <div class="section-title">§8 — Suggested Meeting Agenda</div>
-      <div class="ai-block">
-        <h3>Suggested Agenda — First Review Meeting</h3>
-        <div class="agenda-grid">
-          <div class="agenda-col">
-            <h4>Agenda Items</h4>
-            <ol>
-              <li><strong>Welcome &amp; introductions</strong><br>Confirm meeting purpose, attendees, and the desired outcome.</li>
-              <li><strong>Priority planning confirmation</strong><br>Address the most important outstanding question at the start of the meeting.</li>
-              <li><strong>Portfolio / plan review</strong><br>Discuss current value, structure, risk profile, charges, and performance against objectives.</li>
-              <li><strong>Outstanding actions</strong><br>Review documents, provider queries, compliance items, and next steps.</li>
-              <li><strong>Communication plan</strong><br>Agree how updates will be shared and when the written summary will follow.</li>
-            </ol>
-          </div>
-          <div class="agenda-col">
-            <h4>Meeting Approach</h4>
-            <ol>
-              <li><strong>Lead with clarity.</strong> Start with the answer to the highest-priority question.</li>
-              <li><strong>Use plain English.</strong> Avoid technical detail unless it directly supports a decision.</li>
-              <li><strong>Keep actions visible.</strong> Record owner, deadline, and dependency for each action.</li>
-              <li><strong>Confirm understanding.</strong> Pause after each major point and invite questions.</li>
-              <li><strong>Follow up in writing.</strong> Send a concise summary covering decisions, actions, and next review date.</li>
-            </ol>
-          </div>
-        </div>
-        <div class="insight-box">
-          <p><strong>Template Note:</strong> This block is designed for adviser preparation. Use it to summarise the client-service risk, meeting tone, and the practical steps most likely to create a good experience. Do not include sensitive personal information unless the final document is stored and shared according to the firm's privacy policy.</p>
-        </div>
-      </div>
+      <div class="section-title">§8 — Suggested First Meeting Agenda</div>
+{{ first_meeting_agenda }}
     </div>
 
   </div><!-- /body -->
 
   <!-- ══════════════ FOOTER ══════════════ -->
   <div class="footer">
-    <div><strong>Example Firm</strong> — Client Intelligence Briefing System &nbsp;|&nbsp; Generated: Example date</div>
-    <div>Source: Example source folder &nbsp;|&nbsp; <strong>TEMPLATE — No personal client information included</strong></div>
+    <div><strong>Furnley House</strong> — Client Intelligence Briefing System &nbsp;|&nbsp; Generated: {{ generated_date }}</div>
+    <div>CONFIDENTIAL — For adviser use only</div>
   </div>
 
 </div>
