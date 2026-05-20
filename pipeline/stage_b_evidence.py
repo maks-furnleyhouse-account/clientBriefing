@@ -112,7 +112,8 @@ def _load_prompt() -> str:
 
 
 def _build_schema() -> dict[str, Any]:
-    return ClientEvidence.model_json_schema()
+    from pipeline._schema import strict_schema
+    return strict_schema(ClientEvidence.model_json_schema())
 
 
 def _call_llm(system_prompt: str, user_content: str, llm_client: Any) -> ClientEvidence:

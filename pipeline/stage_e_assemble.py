@@ -8,6 +8,8 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 logger = logging.getLogger(__name__)
 
 EXPECTED_PLACEHOLDERS = {
+    "profile_block",
+    "hard_facts",
     "active_plans_and_assets",
     "family_lifestyle_rapport",
     "executive_summary",

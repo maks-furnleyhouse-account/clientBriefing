@@ -237,28 +237,41 @@ def find_workdrive_file_by_name(folder_id: str, file_name: str) -> str | None:
     return None
 
 
+def _resolve_upload_name(folder_id: str, base_name: str) -> str:
+    """
+    Return base_name if no file with that name exists in the folder,
+    otherwise return base_name with #2, #3, … appended before the extension.
+    """
+    if not find_workdrive_file_by_name(folder_id, base_name):
+        return base_name
+
+    stem = Path(base_name).stem
+    suffix = Path(base_name).suffix
+    for n in range(2, 100):
+        candidate = f"{stem} #{n}{suffix}"
+        if not find_workdrive_file_by_name(folder_id, candidate):
+            return candidate
+
+    return f"{stem} #{int(time.time())}{suffix}"
+
+
 def upload_html_to_workdrive(
     html_path: str | Path,
     folder_id: str,
     file_name: str | None = None,
-    skip_if_exists: bool = True,
 ) -> dict[str, Any]:
     path = Path(html_path)
     if not path.is_file():
         raise FileNotFoundError("HTML file not found")
-    upload_name = file_name or path.name
 
-    if skip_if_exists:
-        existing_id = find_workdrive_file_by_name(folder_id, upload_name)
-        if existing_id:
-            logger.info(
-                "WorkDrive file already exists; skipping upload to avoid silent overwrite",
-                extra={"fileName": upload_name, "existingFileId": existing_id},
-            )
-            return {
-                "workdrive_file_id": existing_id,
-                "upload_response": {"skipped": True, "reason": "file_already_exists"},
-            }
+    base_name = file_name or path.name
+    upload_name = _resolve_upload_name(folder_id, base_name)
+
+    if upload_name != base_name:
+        logger.info(
+            "WorkDrive name conflict; uploading with incremented name",
+            extra={"requestedName": base_name, "actualName": upload_name},
+        )
 
     url = f"{ZOHO_WORKDRIVE_BASE_URL}/upload"
     data = {
@@ -277,13 +290,13 @@ def upload_html_to_workdrive(
                 timeout=120,
             )
 
-    logger.info("WorkDrive HTML upload started")
+    logger.info("WorkDrive HTML upload started", extra={"fileName": upload_name})
     payload = response_json_dict(
         zoho_request(send, "WorkDrive upload"),
         phase="workdrive_upload",
     )
     file_id = workdrive_file_id(payload)
-    logger.info("WorkDrive HTML upload completed")
+    logger.info("WorkDrive HTML upload completed", extra={"fileName": upload_name})
     return {
         "workdrive_file_id": file_id,
         "upload_response": payload,
@@ -522,6 +535,7 @@ def _run_pipeline(
     from pipeline.stage_b_evidence import extract_evidence, ClientEvidence
     from pipeline.stage_c_joint import synthesize_joint, JointSynthesis
     from pipeline.stage_d_sections import write_all_sections, SECTION_SPECS, write_section
+    from pipeline.stage_d_static import render_profile_block, render_hard_facts
     from pipeline.stage_e_assemble import assemble, validate_html
 
     pipeline_state_dir.mkdir(parents=True, exist_ok=True)
@@ -677,6 +691,8 @@ def _run_pipeline(
 
     template_path = Path(__file__).resolve().parent / "template.html"
     fragments = {
+        "profile_block": render_profile_block(crm_a, crm_b, is_joint_deal),
+        "hard_facts": render_hard_facts(crm_a, crm_b, is_joint_deal),
         **sections,
         "generated_date": date.today().strftime("%d %B %Y"),
     }
@@ -756,62 +772,42 @@ def generate_client_briefing_html(
         workdrive_response: dict[str, Any] | None = None
         crm_response: dict[str, Any] | None = None
         pipeline_metrics: dict[str, Any] = {}
-        pipeline_skipped = False
 
-        # Task 45: check if output already exists in WorkDrive before running pipeline.
+        logger.info(
+            "Pipeline started",
+            extra={
+                "isJointDeal": is_joint_deal,
+                "secondClientFolderIdProvided": bool(second_client_folder_id),
+                "resume": resume,
+            },
+        )
+
+        html, pipeline_metrics = _run_pipeline(
+            docs_dir=docs_dir,
+            is_joint_deal=is_joint_deal,
+            pipeline_state_dir=pipeline_state_dir,
+            resume=resume,
+        )
+
+        save_path.parent.mkdir(parents=True, exist_ok=True)
+        save_path.write_text(html, encoding="utf-8")
+        logger.info("HTML briefing saved")
+
+        _persist_pipeline_state_to_blob(
+            pipeline_state_dir=pipeline_state_dir,
+            request_id=request_id or deal_id,
+        )
+
         if upload_to_workdrive:
-            existing_id = find_workdrive_file_by_name(workdrive_folder_id, save_path.name)
-            if existing_id:
-                logger.info(
-                    "Output file already exists in WorkDrive; skipping pipeline regeneration",
-                    extra={
-                        "fileName": save_path.name,
-                        "existingFileId": existing_id,
-                        "phase": "pre_flight_check",
-                    },
-                )
-                workdrive_id = existing_id
-                workdrive_url = get_workdrive_url(existing_id)
-                pipeline_skipped = True
-
-        if not pipeline_skipped:
-            logger.info(
-                "Pipeline started",
-                extra={
-                    "isJointDeal": is_joint_deal,
-                    "secondClientFolderIdProvided": bool(second_client_folder_id),
-                    "resume": resume,
-                },
+            upload = upload_html_to_workdrive(
+                html_path=save_path,
+                folder_id=workdrive_folder_id,
+                file_name=save_path.name,
             )
-
-            html, pipeline_metrics = _run_pipeline(
-                docs_dir=docs_dir,
-                is_joint_deal=is_joint_deal,
-                pipeline_state_dir=pipeline_state_dir,
-                resume=resume,
-            )
-
-            save_path.parent.mkdir(parents=True, exist_ok=True)
-            save_path.write_text(html, encoding="utf-8")
-            logger.info("HTML briefing saved")
-
-            # Persist pipeline state to blob if configured (Task 51)
-            _persist_pipeline_state_to_blob(
-                pipeline_state_dir=pipeline_state_dir,
-                request_id=request_id or deal_id,
-            )
-
-            if upload_to_workdrive:
-                upload = upload_html_to_workdrive(
-                    html_path=save_path,
-                    folder_id=workdrive_folder_id,
-                    file_name=save_path.name,
-                    skip_if_exists=True,
-                )
-                _wdrive_id = str(upload["workdrive_file_id"])
-                workdrive_id = _wdrive_id
-                workdrive_response = cast(dict[str, Any], upload["upload_response"])
-                workdrive_url = get_workdrive_url(_wdrive_id)
+            _wdrive_id = str(upload["workdrive_file_id"])
+            workdrive_id = _wdrive_id
+            workdrive_response = cast(dict[str, Any], upload["upload_response"])
+            workdrive_url = get_workdrive_url(_wdrive_id)
 
         if attach_to_deal:
             title = attachment_title or f"Client Briefing - Deal {deal_id}"
@@ -866,7 +862,6 @@ def generate_client_briefing_html(
             "workdrive_file_url": workdrive_url,
             "workdrive_upload_response": workdrive_response,
             "crm_attachment_response": crm_response,
-            "pipeline_skipped": pipeline_skipped,
             "pipeline_metrics": pipeline_metrics,
             "vectorStoreDeleted": False,
             "tempFilesDeleted": False,
@@ -878,7 +873,6 @@ def generate_client_briefing_html(
                 "workdriveFileCreated": bool(workdrive_id),
                 "crmAttachmentCreated": bool(crm_response),
                 "isJointDeal": is_joint_deal,
-                "pipelineSkipped": pipeline_skipped,
                 "pipelineMetrics": pipeline_metrics,
             },
         )

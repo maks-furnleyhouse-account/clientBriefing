@@ -108,7 +108,8 @@ def synthesize_joint(
 
     system_prompt = _load_prompt()
     user_content = _build_user_content(crm_a, evidence_a, crm_b, evidence_b)
-    schema = JointSynthesis.model_json_schema()
+    from pipeline._schema import strict_schema
+    schema = strict_schema(JointSynthesis.model_json_schema())
 
     response = llm_client.responses.create(
         model=_get_model(),
